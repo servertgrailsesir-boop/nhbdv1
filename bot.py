@@ -750,12 +750,14 @@ def country_from_range(range_text):
                 return flag, name
     return "🌍", "Unknown"
 
-# ==================== SERVICE DETECTION ====================
+# ==================== SERVICE DETECTION (FIXED) ====================
 def detect_service(full_sms):
     if not full_sms:
         return "SMS SERVICE"
     sms_lower = full_sms.lower()
     service_keywords = {
+        "imo": "IMO",
+        "imo messenger": "IMO",
         "facebook": "FACEBOOK", "fb": "FACEBOOK",
         "instagram": "INSTAGRAM", "insta": "INSTAGRAM",
         "tiktok": "TIKTOK",
@@ -1256,7 +1258,7 @@ async def show_app_selection(update, context):
     await status.edit_text(msg, parse_mode="HTML",
                             reply_markup=InlineKeyboardMarkup(kb))
 
-# ==================== AUTO OTP MONITOR ====================
+# ==================== AUTO OTP MONITOR (SERVICE NAME FIXED) ====================
 async def monitor_loop(app):
     while True:
         try:
@@ -1311,13 +1313,16 @@ async def monitor_loop(app):
                         clean_num = num.replace('+', '').strip()
                         flag_tg = get_country_tg_flag(country_flag)
 
-                        # ★★★ SERVICE NAME FIX ★★★
-                        purchased_app = details.get("app") or ""
-                        if not purchased_app or purchased_app.strip().lower() in (
-                            "", "auto", "sms service", "unknown", "sms"
+                        # ★★★ SERVICE NAME FIX (STRICT) ★★★
+                        saved_app = (details.get("app") or "").strip()
+                        if saved_app and saved_app.lower() not in (
+                            "", "auto", "sms service", "unknown", "sms", "none"
                         ):
-                            purchased_app = detect_service(full_sms)
-                        purchased_app = get_clean_app_name(purchased_app)
+                            purchased_app = get_clean_app_name(saved_app)
+                        else:
+                            detected = detect_service(full_sms)
+                            purchased_app = get_clean_app_name(detected)
+                        service_display = str(purchased_app).upper()
                         app_em = get_platform_icon(purchased_app)
 
                         if HAS_COPY_BTN:
@@ -1339,7 +1344,6 @@ async def monitor_loop(app):
                         channel_url = settings.get("channel_url", "https://t.me/nhbdotpmethod")
                         masked = mask_number(clean_num)
 
-                        service_display = str(purchased_app).upper()
                         user_msg = (
                             f"🔔 <b>NEW OTP RECEIVED!</b>\n"
                             f"━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -1477,7 +1481,7 @@ async def register_active_number(uid, number, range_text, app_name=None):
         save_number_range_info(uid, clean_num, range_text)
     return clean_num
 
-# ==================== FAST ALLOCATE (4 NUMBERS) ====================
+# ==================== FAST ALLOCATE (4 NUMBERS, APP NAME FIXED) ====================
 async def fast_allocate_number(query, context, range_text, sid):
     uid = query.from_user.id
 
@@ -1485,7 +1489,12 @@ async def fast_allocate_number(query, context, range_text, sid):
         await query.message.edit_text("🚫 YOU ARE BANNED 🚫")
         return
 
-    service_name = sid or ""
+    # ★★★ SERVICE NAME VALIDATION ★★★
+    service_name = (sid or "").strip()
+    if not service_name or service_name.lower() in ("", "auto", "sms service", "unknown"):
+        service_name = (context.user_data.get("selected_app") or "").strip()
+    if not service_name:
+        service_name = "SMS SERVICE"
 
     fetch_tasks = [fetch_number_async(range_text) for _ in range(4)]
     raw_results = await asyncio.gather(*fetch_tasks)
@@ -1710,7 +1719,9 @@ async def process_numbers(update_or_query, context, range_text, count):
             return
 
         num_entries = []
-        selected_app = context.user_data.get("selected_app") or ""
+        selected_app = (context.user_data.get("selected_app") or "").strip()
+        if not selected_app:
+            selected_app = "SMS SERVICE"
         for r in valid_results:
             clean_num = await register_active_number(
                 uid, r["number"], range_text, selected_app
@@ -2243,7 +2254,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("🚫 YOU ARE BANNED 🚫", reply_markup=main_keyboard(uid))
         return
 
-    # Referral processing
     if context.args:
         try:
             referrer_id = int(context.args[0])
@@ -2342,11 +2352,15 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("sel_range_"):
         range_text = data[len("sel_range_"):]
         top = context.user_data.get("top_ranges_by_app") or _ranges_cache.get("data") or {}
-        selected_app = "SMS SERVICE"
+        selected_app = ""
         for app_name, info in top.items():
             if range_text in info.get("ranges", []):
                 selected_app = app_name
                 break
+        if not selected_app:
+            selected_app = context.user_data.get("selected_app") or ""
+        if not selected_app:
+            selected_app = "SMS SERVICE"
         context.user_data["selected_range"] = range_text
         context.user_data["selected_app"] = selected_app
         await fast_allocate_number(query, context, range_text, selected_app)
@@ -2424,7 +2438,6 @@ async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("🚫 YOU ARE BANNED 🚫", reply_markup=main_keyboard(uid))
         return
 
-    # Withdraw flow
     if context.user_data.get("withdraw_mode") == "amount":
         await withdraw_amount_received(update, context)
         return
@@ -2435,7 +2448,6 @@ async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await withdraw_method_selected(update, context)
         return
 
-    # Balance add/remove flow
     if context.user_data.get("add_balance_mode"):
         if context.user_data.get("pending_add_user") is None:
             await process_add_balance_user(update, context)
@@ -2449,12 +2461,10 @@ async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await process_remove_balance_amount(update, context)
         return
 
-    # 2FA flow
     if context.user_data.get("mode") == "get_2fa":
         await process_2fa_key(update, context)
         return
 
-    # Custom range flow
     if context.user_data.get("mode") == "custom_range":
         context.user_data["mode"] = None
         rng = text.upper()
@@ -2469,7 +2479,6 @@ async def text_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         })
         return
 
-    # Main buttons
     if text == "GET NUMBER":
         await show_app_selection(update, context)
     elif text == "GET 2FA":
