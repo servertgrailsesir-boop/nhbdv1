@@ -278,15 +278,15 @@ def get_api_headers(api_key):
     return {"mapikey": api_key}
 
 # ==================== WELCOME MESSAGE ====================
-WELCOME_MESSAGE = """✨ 𝗪𝗘𝗟𝗖𝗢𝗠𝗘 𝗧𝗢 ꜰʙ ᴇxᴘᴇʀᴛ ᴢᴏɴᴇ 🌐  ✨ 
+WELCOME_MESSAGE = """✨ 𝗪𝗘𝗟𝗖𝗢𝗠𝗘 𝗧𝗢 NHBD NUMBER BOT 🌐  ✨ 
 ━━━━━━━━━━━━━━━━━━━━━━
 🚀 Enjoy Premium Quality Service 🚀"""
 
-OTP_RATE = 0.15
+OTP_RATE = 0.20
 REFERRAL_PRICE = 0
 MIN_WITHDRAW = 50
 MAX_WITHDRAW = 10000
-SUPPORT_LINK = "https://t.me/riyad_ahmmed"
+SUPPORT_LINK = "https://t.me/moobxvau"
 DEVELOPER_LINK = "https://t.me/noobxvau"
 
 request_queue = asyncio.Queue()
